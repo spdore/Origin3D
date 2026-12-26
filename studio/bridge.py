@@ -1,6 +1,7 @@
 """Borrow the current posed geometry from the native C++ scene."""
 import ctypes as ct
 from pathlib import Path
+import sys
 import numpy as np
 ROOT=Path(__file__).resolve().parents[1]
 F=ct.c_float
@@ -15,7 +16,8 @@ class Draw(ct.Structure):
         return np.ctypeslib.as_array(self.basis).reshape(4,3)
 class Frame:
     def __init__(self,time,study=0,orbit=0,key=0):
-        self.D=d=ct.CDLL(str(ROOT/'bin'/'OriginBridge.dll'))
+        library = ROOT / 'bin' / ('libOriginBridge.so' if sys.platform == 'linux' else 'OriginBridge.dll')
+        self.D=d=ct.CDLL(str(library))
         d.sceneAt.argtypes=[F,I,F,F]
         d.sceneAt.restype=I
         d.sceneObjects.restype=ct.POINTER(Draw)

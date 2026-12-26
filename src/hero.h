@@ -63,6 +63,7 @@ struct HeroRig{
  Fingers::CameraGuide guide{};
  V seat={},center={0,21,0},chestRot={},look={},feet[2]={{-5,1,2},{5,1,-2}},grip[2]={{-9,-4,4},{9,-4,4}};
  V elbowHint[2]={{-.6f,-1.f,-.65f},{.6f,-1.f,-.65f}};T palms[2]{};bool overridePalm[2]{};float kneeOut=.46f,yaw=0,curl[2]={.5f,.55f},reach=0,open=0;
+ float hipFold[2]{};
  };
  T place(const Pose&p)const{return tr(p.center)*ry(p.yaw)*ry(p.chestRot.y)*rx(p.chestRot.x)*rz(p.chestRot.z);}
  T mask(const Pose&p,T torso)const{
@@ -92,11 +93,17 @@ struct HeroRig{
  if(total>1e-19f)p.elbowHint[side]=unit(mix(ref,unit(solution/total),weight));
  }
  void draw(Batch&b,Pose p){
+ Batch::ActorScope actor(b,Batch::Actor::hero);
+ actor.part("pelvis");
  T root=tr(p.center)*ry(p.yaw),torso=root*ry(p.chestRot.y)*rx(p.chestRot.x)*rz(p.chestRot.z);
  chestSpace=torso;pelvis.pose(b,root,torso,neck);
+ actor.part("chest");
  b.put(chest,torso,Body);
+ actor.part("helmet");
  T h=Portrait::place(mask(p,torso),p.guide.frame);head(b,h,p.open);
+ actor.part("neck");
  neck.pose(b,torso,h);
+ actor.part("timer");
  T g=timer(torso);
  gemPoint=g({0,0,.27f});
  b.oval(g,{},{.72f,.705f,.3f},Black);
@@ -112,6 +119,7 @@ struct HeroRig{
  V palmDir=unit(mix(unit(d-elbow),unit(V{side*.185f,.9f,.43f}),j==0?p.reach:0.f));
  V toward=p.overridePalm[j]?unit(torso.unrot(p.palms[j].y)):palmDir;
  V bridge=unit(toward+.31f*l);
+ actor.part(j?"right_arm":"left_arm");
  b.deform(armLive[j],torso,{
  {0,a-u*1.91f,.08f,.08f},{.029f,a-u*1.43f,1.04f,1.21f},{.074f,a-u*.71f,1.53f,1.74f},
  {.14f,a+u*.52f,1.68f,1.88f},{.214f,a+u*1.96f,1.585f,1.722f},
@@ -127,11 +135,13 @@ struct HeroRig{
  if(p.reach<.05f||j==1)palmPose=palmPose*ry(57*side);
  if(p.overridePalm[j]){palmPose=p.palms[j];palmPose.o=torso(d);}else palmPose=torso*palmPose;
  palmPose=palmSkin::limit(palmPose,torso.rot(l));
+ actor.part(j?"right_hand":"left_hand");
  hand(b,palmPose,side,p.curl[j],j?0:p.reach,p.guide);
  V hip={side*1.87f,-.22f,0},foot=p.feet[j]-Y*p.center.y;
  V knee=hinge(hip,foot,10.3f,10.45f,{side*p.kneeOut,0,1});
  soles[j]=root(foot);knees[j]=root(knee);
  V h0=unit(knee-hip),a0=unit(foot-knee);
+ actor.part(j?"right_leg":"left_leg");
  b.deform(legLive[j],root,{
  {0,hip-h0*1.84f,.71f,.96f},{.063f,hip-h0*.57f,2.09f,2.29f},{.134f,hip+h0*1.127f,2.23f,2.54f},
  {.224f,hip+h0*3.45f,2.264f,2.498f},{.33f,hip+h0*5.95f,1.934f,2.057f},
@@ -139,7 +149,8 @@ struct HeroRig{
  {.57f,knee+a0*1.02f,1.33f,1.55f},{.667f,knee+a0*3.65f-Z*.29f,1.613f,1.916f},
  {.793f,knee+a0*6.4f-Z*.25f,1.301f,1.462f},{.93f,foot-a0*.89f,1.01f,1.06f},
  {.977f,foot,1.083f,1.132f},{1,foot+a0*.62f,.694f,.81f}},LegSurface,pelvis.reference(h0),white,side);
- pelvis.attach(b,legLive[j],j);
+ pelvis.attach(b,legLive[j],j,p.hipFold[j]);
+ actor.part(j?"right_foot":"left_foot");
  footwear.attach(b,j,legLive[j],root,foot,a0);
  }
  pelvis.patch.relax(b,12);

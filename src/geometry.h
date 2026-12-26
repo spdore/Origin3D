@@ -72,6 +72,25 @@ struct Instance{Row x,y,z,o,tint;};
 enum Paint{Plain,Silver,Scarlet,Body,UpperArm,Thigh,Eye,Timer,Black,Maw,Hide,Teeth,Ember,Rock,Glass,Concrete,Street,Stripe,Sign,Bark,Leaves,Skin,Fabric,Car,Water,Flash,Line,Head,Roof,Face,Claw,Back,Wall,Window,Train,Can,Dog,Pupil,Metal,Shadow,Light,Panel,Ground,Debris,ArmSurface,LegSurface,Lip,Horn,Hair,Neck,Crystal,Curtain,SignPaint,Alloy,Display,OfficeFront,Paver,Stone,SodaLabel,Alum,CastBase,AtriumGlass,Enamel};
 struct Batch{
  vector<Vertex> vertices;vector<unsigned>indices;vector<Shape>shapes;vector<vector<Instance>> items;
+ // Optional per-draw ownership for collision queries. Keep the GPU instance
+ // layout unchanged, including when actors and props share a primitive.
+ enum class Actor {none,hero,beast,building,street};
+ struct Solid{Actor actor;int shape,instance;const char*group;};
+ vector<Solid> solids;
+ bool captureSolids=false,captureBuildings=false,captureStreet=false;
+ Actor owner=Actor::none;
+ const char*group="";
+ struct ActorScope{
+ Batch&b;Actor saved;const char*previous;
+ ActorScope(Batch&b,Actor who,const char*name=""):b(b),saved(b.owner),previous(b.group){
+ bool enabled=(who!=Actor::building||b.captureBuildings)&&(who!=Actor::street||b.captureStreet);
+ b.owner=b.captureSolids&&enabled?who:Actor::none;
+ b.group=name;}
+ ActorScope(const ActorScope&)=delete;
+ ActorScope&operator=(const ActorScope&)=delete;
+ void part(const char*name){b.group=name;}
+ ~ActorScope(){b.owner=saved;b.group=previous;}
+ };
  int liveStart=0,liveEnd=0;
  int ball,pebble,box,cylinder,spike,torus,block,ragged,cone,dome,shard,glass,plume;
  int start(string name){int i=(int)shapes.size();shapes.push_back({(unsigned)indices.size(),0,name});items.emplace_back();return i;}
@@ -123,6 +142,7 @@ struct Batch{
  int loft(string name,int sides,initializer_list<Key> keys,int n=40){
  return lathe(name,sides,n,[&](float x,float z,float y){auto q=path(y,keys);return V{q.x*x,y,q.y*z+q.z};});}
  void put(int shape,T t,int mat,V color=white,float seed=0){
+ if(owner!=Actor::none&&shape!=plume)solids.push_back({owner,shape,int(items[shape].size()),group});
  items[shape].push_back({{t.x,1/max(dot(t.x,t.x),1e-10f)},{t.y,1/max(dot(t.y,t.y),1e-10f)},{t.z,1/max(dot(t.z,t.z),1e-10f)},{t.o,(float)mat},{color,seed}});
  }
  void oval(T b,V p,V size,int mat,V color=white,float seed=0){put(ball,b*tr(p)*sc(size),mat,color,seed);}
@@ -221,7 +241,7 @@ struct Batch{
  V c=vertices[i==m?at:at+n+1].p-vertices[i==0?at:at-n-1].p;
  vertex.n=unit(cross(a,c));if(len(vertex.n)<.5f)vertex.n=Y;}
  put(mesh.shape,frame,mat,color,seed);}
- void reset(){for(auto&l:items)l.clear();}
+ void reset(){for(auto&l:items)l.clear();solids.clear();}
  Batch(){
  ball=ellipsoid("polished",24,16,[](V a){return a;});
  pebble=ellipsoid("round",9,7,[](V a){return a;});

@@ -68,17 +68,23 @@ struct District{
  tower(tr(center+p-Y*80)*ry(270-a/rad),.174f*radius,h+80,.172f*radius,j*13,j%4==0?Glass:Concrete,0);
  }}
  void street(){
- b.cube(T{},{0,-.17f,0},{590,.32f,590},Street,{.565f,.58f,.572f});
+ {Batch::ActorScope road(b,Batch::Actor::street,"road");
+ b.cube(T{},{0,-.17f,0},{590,.32f,590},Street,{.565f,.58f,.572f});}
  for(int j=-5;j<6;j++)for(int k:{-1,1}){
  b.cube(T{},{k*5.f,.005f,j*11.f},{.18f,.019f,5.5f},Stripe);
  b.cube(T{},{k*9.f,.005f,j*11.f},{.15f,.019f,5.5f},Stripe);}
  }
- void rubble(V center,float radius,int count,int seed,float size=1){
+ void rubble(V center,float radius,int count,int seed,float size=1,bool (*clear)(V,float)=nullptr){
  for(int j=0;j<count;j++){
  int u=seed+j*7;
  float a=noise(u)*2*PI,d=sqrtf(noise(u+1))*radius;
  V p=center+V{d*cosf(a),0,d*sinf(a)};
  float r=(.12f+powf(noise(u+2),3.f)*1.67f)*size;
+ if(clear)for(int k=1;k<=48&&!clear(p,r);k++){
+  int candidate=u+12771*k;
+  a=noise(candidate)*2*PI;d=sqrtf(noise(candidate+1))*radius;
+  p=center+V{d*cosf(a),0,d*sinf(a)};
+ }
  p.y+=r*.26f+(1-d/radius)*size*(noise(u+3)*.73f);
  b.put(j%6?b.shard:b.box,tr(p)*ry(noise(u+4)*180)*rz(noise(u+5)*42)*sc({r,r*(.24f+.57f*noise(u+6)),r*1.16f}),Rock,swatch(u));}
  }

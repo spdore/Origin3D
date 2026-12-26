@@ -72,7 +72,7 @@ struct Pelvis{
  b.put(belt.shape,root,Body);
  }
  static V reference(V axis){V v=cross(-Y,axis);return unit(Z+cross(v,Z)+cross(v,cross(v,Z))/max(.05f,1-axis.y));}
- void attach(Batch&b,Batch::Section leg,int k){
+ void attach(Batch&b,Batch::Section leg,int k,float foldDepth){
  if(leg.n!=legs)throw runtime_error("leg correspondence");
  Vertex*v=b.vertices.data()+leg.base;
  Vertex*base=b.vertices.data()+belt.base;
@@ -92,6 +92,10 @@ struct Pelvis{
  V tangent=outer?unit(mix(unit(diff),unit(anchor-base[ij+n+1].p),.315f)):V{float(sign),0,0};
  if(outer)tangent=unit(mix(tangent,V{float(sign),0,0},s(28.f,34.f,float(abs(a)))));
  V p=anchor+min(1.292f,.349f*d)*tangent;
+ // The front seam is at a=32. Taper the fold into the outer thigh and
+ // the medial strip, moving only the first Bezier handle, not the weld.
+ float fold=s(15.f,25.f,float(a))*s(38.f,32.f,float(a));
+ p.y-=foldDepth*fold;
  V q=end-min(1.41f,.353f*d)*axis;
  float lateral=outer?s(.229f,.9f,abs(normal.x)):0.f;
  float gluteus=outer?s(.037f,-.861f,normal.z):0.f;

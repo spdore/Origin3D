@@ -2,6 +2,7 @@
 #include "city.h"
 #include "hero.h"
 #include "beast.h"
+#include "throw_motion.h"
 #include "tracking.h"
 #include "lens.h"
 #include "correction.h"
@@ -20,6 +21,7 @@ struct Battle{
  cam.roll+=a*58*sinf(f*.37f);}
  void canyon(int range=5,float r=36){
  city.street();
+ Batch::ActorScope buildings(b,Batch::Actor::building,"street_towers");
  for(int i=-range;i<=range;i++)for(int side:{-1,1}){
  int seed=i*53+side*123;
  float x=side*(r+4+noise(seed+71)*14),z=26.f*i;
@@ -295,25 +297,40 @@ struct Battle{
  float lift=s(3336,3360,f)*s(3402,3382,f);
  V attack=path(f,{{3249,{-5,7,.58f}},{3259,{-4,6,.68f}},{3264,{13,3,.74f}},{3272,{52,13,.906f}},{3278,{44,16,.6f}},{3285,{23,14,.22f}},{3290,{26,18,.24f}},{3300,{42,34,.18f}},{3307,{56,26,.16f}},{3312,{65,22,.22f}},{3319,{27,14,.48f}},{3327,{-1,4,.81f}},{3337,{-7,8,.61f}},{3351,{0,0,.86f}}});
  float jaw=mix(attack.z,.72f+.23f*cosf(f*.131f),s(3340,3351,f));
- kaiju.draw(b,base,jaw,1.6f*swing,f,.147f-.096f*swing+.287f*s(3335,3351,f)+.081f*lift,0,.418f+.556f*throwing,31*lift,attack.x,attack.y);
+ // Solve against the original grip targets. Moving those with the creature
+ // would feed the contact correction back into the hero's arm IK.
+ float strike=.147f-.096f*swing+.287f*s(3335,3351,f)+.081f*lift;
+ T guide=Beast::spinePose(base,f,1.6f*swing);
+ auto contact=throwMotion::sample(f);
+ base.o=base.o+contact.offset;
+ kaiju.draw(b,base,jaw,1.6f*swing,f,strike,0,.418f+.556f*throwing,31*lift,attack.x,attack.y+contact.joints.nod,&contact.joints);
  HeroRig::Pose p;
  p.center=path(f,{{3250,{-11,12,6.5f}},{3312,{-10,12.5f,4.7f}},{3327,{-11,14.2f,12.2f}},{3336,{-9,14.1f,13.3f}},{3343,{-7,15.8f,13.3f}},{3354,{-3.7f,17,5.2f}},{3367,{.4f,18.1f,6}},{3379,{1.6f,17.7f,6}},{3390,{8.2f,15.8f,5}},{3401,{9.3f,16.7f,1.8f}},{3423,{8,19,0}},{3440,{8,18,1}}});
  p.yaw=path(f,{{3314,{110}},{3335,{148}},{3347,{163}},{3359,{166}},{3373,{197}},{3382,{244}},{3389,{304}},{3406,{350}},{3432,{374}}}).x;
  p.chestRot=path(f,{{3291,{54,-6,-9}},{3311,{56,-9,-9}},{3325,{47,-11,-13}},{3340,{48,-17,-11}},{3348,{47,-19,-10}},{3363,{16,-8,-6}},{3384,{21,-15,11}},{3396,{35,27,12}},{3405,{9,35,-8}},{3420,{11,21,-12}}});
  p.look={-14-11*lift,5+17*lift,7};
  p.kneeOut=.893f;
+ // Compress the left hip fold as the torso pitches over the planted leg.
+ p.hipFold[0]=.28f*s(51,56,p.chestRot.x);
  p.grip[0]=mix(V{-7,3,11},V{-7,9,8},hoist);p.grip[1]=mix(V{4,6,12},V{6,10,5},hoist);
  p.grip[0]=mix(p.grip[0],V{-11,-6,6},throwing);p.grip[1]=mix(p.grip[1],V{11,-7,2},throwing);
  p.feet[0]=path(f,{{3320,{-7,1,6}},{3344,{-6,2,5}},{3359,{-15,13,-11}},{3371,{-13,6,-7}},{3382,{-9,1,-4}},{3401,{-7,1,3}}});
  p.feet[1]=path(f,{{3318,{9,1,-6}},{3338,{7,2,-1}},{3344,{10,9,-10}},{3350,{5.8f,13,-15.51f}},{3358,{8,5,7}},{3376,{6,1.2f,7}},{3390,{9,1,-6}},{3408,{9,1,-5}}});
+ // The ankle is one unit above the planted sole. Ease the spline into
+ // ground contact before solving the knee, including between keys.
+ for(auto&foot:p.feet){
+  float a=max(0.f,foot.y-1.f),t=sat(a/.075f);
+  foot.y=1.f+a*t*(2-t);
+ }
  p.curl[0]=p.curl[1]=.72f-.56f*s(3395,3416,f);
  T t=hero.place(p);
  for(int j=0;j<2;j++){
  V shoulder{j?4.39f:-4.39f,11.72f,0};
- V w=t(shoulder),bone=kaiju.forearm[j];
+ float side=j?1.f:-1.f;
+ T anchor=Beast::shoulderPose(guide,side,strike,f);
+ V w=t(shoulder),bone=Beast::elbowPose(anchor,side,strike)({0,0,5.78f});
  V target=bone+unit(w-bone)*3.91f;
  V hold=t.unrot(target-w);
- float side=j?1.f:-1.f;
  auto limit=[](float v,float lo){float d=v-lo;return lo+.5f*(d+sqrtf(d*d+1.21f));};
  hold.x=side*limit(side*hold.x,-.97f);
  hold.z=limit(hold.z,7.62f);
@@ -321,6 +338,9 @@ struct Battle{
  float grip=s(3323,3342,f)*s(3407,3390,f);
  p.grip[j]=mix(p.grip[j],hold,grip);
  p.elbowHint[j]=mix(p.elbowHint[j],V{j?1.19f:-1.19f,-.52f,.49f},grip);}
+ // Leave room inside the right elbow as the grip releases.
+ V& right=p.grip[1];
+ right=right+unit(right)*(.33f*s(7.5f,6.8f,len(right)));
  hero.draw(b,p);
  if(f<3351){
  // Orbit about the occiput. Distances stay well clear of the beak, even while it swings past the lens.
@@ -338,22 +358,33 @@ struct Battle{
  if(f>=3351)light.sun=mix(light.sun,{.536f,.827f,-.954f},s(3370,3391,f));
  light.fade=1-.835f*s(3448,3469,f)-.165f*s(3481,3502,f);
  if(f<3351){
- city.street(); city.skyline({0,-29,-45},171,38);
- city.glassHighrise(tr({16,0,-61})*ry(-15)*sc({1,.755f,1}));
+ city.street();
+ Batch::ActorScope buildings(b,Batch::Actor::building,"background");
+ city.skyline({0,-29,-45},171,38);
+ city.glassHighrise(tr({16,0,-101})*ry(-15)*sc({1,.755f,1}));
  city.tower(tr({-57,-11,-38})*ry(21),21,41,14,4,Concrete,3);
  fx.dust(f,{-23,14,0},{19,13,12},24,.38f+.21f*s(3311,3327,f),41,{.192f,.228f,.306f});
  light.sun={.465f,.81f,.117f}; light.exposure=1.074f-.301f*swing;light.fog=.0064f;
- }else canyon(4,29);
+ }else canyon(4,54);
  if(f>=3351){
- prop.car(tr({5,0,38})*ry(124),5);prop.car(tr({-8,0,42})*ry(173),2);
+ {Batch::ActorScope traffic(b,Batch::Actor::street,"cars");
+ prop.car(tr({5,0,38})*ry(124),5);prop.car(tr({-12,0,42})*ry(173),2);
  prop.car(tr({3,0,59})*ry(-8),5);
- prop.pole(tr({5.1f,0,39})*ry(28)*rz(42*s(3425,3443,f))*scale(1.437f));
- b.put(b.block,tr({-29,19,27})*sc({9.4f,19,12}),Wall);
- city.tower(tr({22,0,32})*ry(-64),21,38,11,3,Concrete,3);
- city.tower(tr({20,0,52})*ry(-81),19,33,13,6,Concrete,2);
+ traffic.part("signal");
+ prop.pole(tr({7.1f,0,39})*ry(28)*rz(-60*s(3425,3443,f))*scale(1.437f));}
+ // Static setbacks clear the mantle during the turn and the landing.
+ Batch::ActorScope buildings(b,Batch::Actor::building,"west_facade");
+ b.put(b.block,tr({-54,27,8})*sc({12,27,15}),Wall);
+ buildings.part("east_towers");
+ city.tower(tr({32,0,24})*ry(-64),21,46,11,3,Concrete,3);
+ city.tower(tr({39,0,47})*ry(-81),19,47,13,6,Concrete,2);
  fx.dust(f,{-6,1,8},{29,11,19},23,.36f,88,{.185f,.16f,.137f});}
- if(f>=3351)city.glassHighrise(tr({-51,0,-61})*ry(-24));
- if(f>=3351){city.rubble({-2,0,23},22,461,62);
+ if(f>=3351){
+ Batch::ActorScope buildings(b,Batch::Actor::building,"background");
+ city.glassHighrise(tr({-51,0,-61})*ry(-24));}
+ if(f>=3351){
+ {Batch::ActorScope rubble(b,Batch::Actor::street,"rubble");
+ city.rubble({-2,0,23},22,461,62,1,throwMotion::clearLanding);}
  fx.burst(f,3432,{0,3,34},{17,3,12},22,750,false,.71f);
  fx.dust(f,{0,1,32},{23,14+9*impact,14},41,.38f+impact,139,{.048f,.055f,.065f});
  if(f>3430)fx.dust(f,{1,2,47},{20,14,7},27,impact,23,{.035f,.036f,.04f});}

@@ -14,7 +14,11 @@ namespace {
  thread_local array<float,38> view;
  static_assert(sizeof(Vertex)==32&&sizeof(Draw)==96);
 }
+#ifdef _WIN32
 #define ABI extern "C" __declspec(dllexport)
+#else
+#define ABI extern "C" __attribute__((visibility("default")))
+#endif
 ABI int sceneAt(float f,int study,float orbit,float relight)try{
  if(!world){
  world=make_unique<Scene>();
