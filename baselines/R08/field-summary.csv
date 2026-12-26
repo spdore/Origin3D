@@ -1,0 +1,2 @@
+shot,first,last,train_frames,validation_frames,selected,mae_base,mae_trial,mae_final
+15,1950,2209,87,87,26,31.5816,23.5839,23.5839
